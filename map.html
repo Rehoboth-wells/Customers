@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rehoboth Wells | Shop Map</title>
+    
+    <!-- Load Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Supabase CDN -->
+    <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+    
+    <!-- Load Leaflet CSS and JS for mapping -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20n63W4K9d5w/oM+oQ3jV+R4/TjW/kQ6X2nC9FvL2g8=" crossorigin=""></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #002060; /* DARK BLUE BACKGROUND */
+            transition: background-color 0.3s;
+        }
+        
+        /* Map Container MUST have a defined height */
+        #map {
+            width: 100%;
+            height: 70vh; /* Responsive height */
+            border-radius: 1rem;
+            box-shadow: 0 10px 25px -3px rgba(0, 0, 0, 0.2), 0 4px 10px -2px rgba(0, 0, 0, 0.1);
+            z-index: 1; /* Ensure map layers are above other elements */
+        }
+
+        /* Custom Dark Blue color: #002060 */
+        .text-rehoboth-darkblue { color: #002060; }
+        .bg-rehoboth-darkblue { background-color: #002060; }
+
+        /* Custom Gold color: #FFD700 */
+        .text-rehoboth-gold { color: #FFD700; }
+        .bg-rehoboth-gold { background-color: #FFD700; }
+        .hover\:bg-rehoboth-gold-darker:hover { background-color: #e6c200; }
+    </style>
+</head>
+<body class="p-4 sm:p-8 min-h-screen">
+
+    <div class="max-w-4xl mx-auto">
+        <header class="text-center mb-6">
+            <h1 class="text-4xl font-extrabold text-white mb-2">
+                <span class="text-rehoboth-gold">📍</span> Shop Locations Map
+            </h1>
+            <p class="text-lg text-gray-300">Viewing locations for your registered shops.</p>
+        </header>
+
+        <!-- Navigation & Status -->
+        <div class="flex justify-between items-center bg-white p-4 rounded-lg shadow-md mb-6">
+            <a href="index.html" class="inline-flex items-center text-sm font-medium text-rehoboth-darkblue hover:text-rehoboth-gold transition">
+                <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+                Back to Registration
+            </a>
+            <div id="statusText" class="text-sm font-medium text-gray-600">Checking authentication...</div>
+        </div>
+
+        <!-- MAP CONTAINER -->
+        <div id="map"></div>
+    </div>
+
+    <!-- Removed type="module" to ensure Leaflet (L) is fully loaded before script execution -->
+    <script>
+        // --- Supabase Configuration ---
+        const SUPABASE_URL = 'https://vxlzoevqljnnxcisbkgo.supabase.co';
+        const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ4bHpvZXZxbGpubnhjaXNia2dvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjExMzc2MTYsImV4cCI6MjA3NjcxMzYxNn0.qRhXM3Jb9mzIqpjmugKEWD67aeS7C-bmKHP7w0LEugM';
+        // Note: The supabase object is available globally since it's loaded via a standard <script> tag.
+        const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        
+        // Default center (Accra, Ghana) if no shops are found
+        const DEFAULT_CENTER = [5.6037, -0.1870]; 
+        const DEFAULT_ZOOM = 13;
+        
+        let map = null;
+        const statusText = document.getElementById('statusText');
+
+        /** Initializes the map and loads the shops */
+        async function initMap() {
+            try {
+                // 1. Check Authentication
+                statusText.textContent = "Authenticating user...";
+                const { data: { session }, error: sessionError } = await supabaseClient.auth.getSession();
+                
+                if (sessionError || !session) {
+                    // FIX: Replaced programmatic redirect (window.location.href) with an instruction, 
+                    // as redirection is restricted in this environment.
+                    statusText.textContent = "Authentication required. Please return to the Registration page using the link above.";
+                    return;
+                }
+
+                const userId = session.user.id;
+                statusText.textContent = "Fetching shop data...";
+
+                // 2. Fetch User's Shops with GPS Coordinates
+                const { data: shops, error: fetchError } = await supabaseClient
+                    .from('shops')
+                    .select('shop_name, location, latitude, longitude')
+                    .eq('user_id', userId)
+                    // Filter only records that have both latitude AND longitude defined
+                    .not('latitude', 'is', null)
+                    .not('longitude', 'is', null);
+
+                if (fetchError) throw fetchError;
+
+                // 3. Initialize Leaflet Map
+                const mapElement = document.getElementById('map');
+                
+                // Get coordinates and prepare for map initialization
+                const validShops = shops.filter(shop => 
+                    shop.latitude && shop.longitude && 
+                    !isNaN(shop.latitude) && !isNaN(shop.longitude)
+                );
+
+                if (map) {
+                    map.remove(); // Clean up existing map if called again
+                }
+                
+                let center = DEFAULT_CENTER;
+                let zoom = DEFAULT_ZOOM;
+                
+                if (validShops.length > 0) {
+                    // Center the map on the first valid shop's location
+                    center = [validShops[0].latitude, validShops[0].longitude];
+                    // If there's more than one shop, let Leaflet determine the best zoom level to fit all markers
+                    zoom = validShops.length > 1 ? null : DEFAULT_ZOOM;
+                    statusText.textContent = `Displaying ${validShops.length} registered shops.`;
+                } else {
+                    statusText.textContent = "No shops with GPS coordinates found. Centered on default location.";
+                }
+
+                // Create the map instance
+                map = L.map(mapElement, {
+                    // Use the computed center, or default
+                    center: center, 
+                    zoom: zoom || DEFAULT_ZOOM
+                });
+                
+                // Add OpenStreetMap tiles layer
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '&copy; <a href="http://osm.org/copyright">OpenStreetMap</a> contributors'
+                }).addTo(map);
+
+                // 4. Add Markers
+                const markerCoords = [];
+
+                validShops.forEach(shop => {
+                    const latLng = [shop.latitude, shop.longitude];
+                    markerCoords.push(latLng);
+
+                    // Create a custom icon with a gold dot
+                    const goldIcon = L.divIcon({
+                        className: 'custom-div-icon',
+                        html: `<div style="background-color: ${'#FFD700'}; width: 15px; height: 15px; border-radius: 50%; border: 3px solid #002060;"></div>`,
+                        iconAnchor: [7.5, 7.5], // Center the icon
+                        popupAnchor: [0, -7.5]
+                    });
+
+                    L.marker(latLng, { icon: goldIcon })
+                        .addTo(map)
+                        .bindPopup(`
+                            <div style="font-family: 'Inter', sans-serif;">
+                                <strong style="color: #002060;">${shop.shop_name}</strong><br>
+                                ${shop.location}<br>
+                                <em style="font-size: 0.8rem; color: #555;">Lat: ${shop.latitude.toFixed(4)}, Lon: ${shop.longitude.toFixed(4)}</em>
+                            </div>
+                        `);
+                });
+
+                // 5. Fit Bounds (adjust zoom to show all markers)
+                if (validShops.length > 1) {
+                    const bounds = new L.LatLngBounds(markerCoords);
+                    map.fitBounds(bounds, { padding: [20, 20] }); // Add padding so markers aren't right at the edge
+                }
+
+            } catch (error) {
+                console.error("Map initialization failed:", error.message);
+                statusText.textContent = `Error loading map data: ${error.message}`;
+                // Fallback: initialize map with default center if critical error occurs
+                if (!map) {
+                     map = L.map('map', { center: DEFAULT_CENTER, zoom: 6 });
+                     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                        attribution: '&copy; <a href="http://osm.org/copyright">OpenStreetMap</a> contributors'
+                    }).addTo(map);
+                }
+            }
+        }
+        
+        // Initialize the map once the page content is loaded
+        window.onload = initMap;
+
+    </script>
+</body>
+</html>
