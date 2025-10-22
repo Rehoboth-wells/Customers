@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rehoboth Wells | Customer Registration</title>
+    
+    <!-- Load Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Supabase CDN -->
+    <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #002060; /* DARK BLUE BACKGROUND */
+            transition: background-color 0.3s;
+        }
+        
+        /* Containers (Cards) remain white for form readability and contrast */
+        .container-card {
+            box-shadow: 0 10px 25px -3px rgba(0, 0, 0, 0.2), 0 4px 10px -2px rgba(0, 0, 0, 0.1);
+            background-color: white; 
+            border-radius: 1rem;
+        }
+        
+        /* Data card with dark text on white, gold border */
+        .data-card {
+            background-color: #ffffff;
+            border-left: 4px solid #FFD700; /* Gold border */
+            border-radius: 0.5rem;
+            padding: 1rem;
+        }
+        
+        .loading-spinner {
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            border-top: 4px solid #FFD700; /* Gold Spinner */
+            border-radius: 50%;
+            width: 1.5rem;
+            height: 1.5rem;
+            animation: spin 1s linear infinite;
+            display: inline-block;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* Custom Dark Blue color: #002060 */
+        .text-rehoboth-darkblue { color: #002060; }
+        .bg-rehoboth-darkblue { background-color: #002060; }
+        .hover\:bg-rehoboth-darkblue-darker:hover { background-color: #001a4d; }
+
+        /* Custom Gold color: #FFD700 */
+        .text-rehoboth-gold { color: #FFD700; }
+        .bg-rehoboth-gold { background-color: #FFD700; }
+        .hover\:bg-rehoboth-gold-darker:hover { background-color: #e6c200; }
+        .focus\:ring-rehoboth-gold-light { --tw-ring-color: #FFEA80; } 
+    </style>
+</head>
+<body class="p-4 sm:p-8 min-h-screen">
+
+    <div class="max-w-xl mx-auto">
+        <header class="text-center mb-10">
+            <!-- Header text uses high contrast gold and white -->
+            <h1 class="text-4xl font-extrabold text-white">
+                <span class="text-rehoboth-gold">💧</span> Customer Registration
+            </h1>
+            <p id="headerMessage" class="mt-2 text-lg text-gray-300">Welcome to Rehoboth Wells | Voltic Cool Pac Registration.</p>
+        </header>
+
+        <!-- Status Message (Alerts for Success/Errors) -->
+        <div id="statusMessage" class="hidden p-3 rounded-lg text-sm font-medium mb-6" role="alert"></div>
+
+        <!-- SIGN IN CARD (Initial View) -->
+        <div id="sign-in-card" class="container-card p-6 md:p-8 mb-10 hidden">
+            <h2 class="text-2xl font-bold text-rehoboth-darkblue mb-6">Sign In</h2>
+            <form id="signInForm" class="space-y-4">
+                <div>
+                    <label for="signInEmail" class="block text-sm font-medium text-gray-700">Email Address</label>
+                    <input type="email" id="signInEmail" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-rehoboth-gold-light focus:border-rehoboth-gold-light">
+                </div>
+                <div>
+                    <label for="signInPassword" class="block text-sm font-medium text-gray-700">Password</label>
+                    <input type="password" id="signInPassword" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-rehoboth-gold-light focus:border-rehoboth-gold-light">
+                </div>
+
+                <div class="pt-2">
+                    <!-- Primary action: Gold button -->
+                    <button type="submit" id="signInBtn" class="w-full flex justify-center items-center py-2 border border-transparent rounded-lg shadow-md text-sm font-bold text-rehoboth-darkblue bg-rehoboth-gold hover:bg-rehoboth-gold-darker transition disabled:bg-gray-400">
+                        Sign In
+                    </button>
+                </div>
+            </form>
+            <div class="mt-6 text-center text-sm">
+                <p class="text-gray-600">Don't have an account? 
+                    <button type="button" onclick="setView('signUp')" class="text-rehoboth-darkblue hover:text-rehoboth-gold font-semibold transition">
+                        Register Here
+                    </button>
+                </p>
+            </div>
+        </div>
+
+        <!-- SIGN UP CARD (Initially Hidden) -->
+        <div id="sign-up-card" class="container-card p-6 md:p-8 mb-10 hidden">
+            <h2 class="text-2xl font-bold text-rehoboth-darkblue mb-6">Create Account</h2>
+            <form id="signUpForm" class="space-y-4">
+                <div>
+                    <label for="signUpEmail" class="block text-sm font-medium text-gray-700">Email Address</label>
+                    <input type="email" id="signUpEmail" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-rehoboth-gold-light focus:border-rehoboth-gold-light">
+                </div>
+                <div>
+                    <label for="signUpPassword" class="block text-sm font-medium text-gray-700">Password</label>
+                    <input type="password" id="signUpPassword" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-rehoboth-gold-light focus:border-rehoboth-gold-light">
+                </div>
+                <div>
+                    <label for="confirmPassword" class="block text-sm font-medium text-gray-700">Confirm Password</label>
+                    <input type="password" id="confirmPassword" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-rehoboth-gold-light focus:border-rehoboth-gold-light">
+                </div>
+
+                <div class="pt-2">
+                    <!-- Primary action: Gold button -->
+                    <button type="submit" id="signUpBtn" class="w-full flex justify-center items-center py-2 border border-transparent rounded-lg shadow-md text-sm font-bold text-rehoboth-darkblue bg-rehoboth-gold hover:bg-rehoboth-gold-darker transition disabled:bg-gray-400">
+                        Sign Up
+                    </button>
+                </div>
+            </form>
+            <div class="mt-6 text-center text-sm">
+                <p class="text-gray-600">Already have an account? 
+                    <button type="button" onclick="setView('signIn')" class="text-rehoboth-darkblue hover:text-rehoboth-gold font-semibold transition">
+                        Sign In
+                    </button>
+                </p>
+            </div>
+        </div>
+        
+        <!-- MAIN CONTENT CARD (Hidden until sign in) -->
+        <div id="main-content-card" class="hidden">
+            <!-- SHOP REGISTRATION FORM -->
+            <div id="form-card" class="container-card p-6 md:p-8 mb-10">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-2xl font-bold text-rehoboth-darkblue">Shop Registration</h2>
+                    <button type="button" id="signOutBtn" class="text-xs text-red-500 hover:text-red-700 transition">Sign Out</button>
+                </div>
+                <form id="shopForm" class="space-y-6">
+
+                    <!-- Input Fields -->
+                    <div>
+                        <label for="shop_name" class="block text-sm font-medium text-gray-700">Shop Name</label>
+                        <input type="text" id="shop_name" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-rehoboth-gold-light focus:border-rehoboth-gold-light transition duration-150">
+                    </div>
+
+                    <div>
+                        <label for="owner_name" class="block text-sm font-medium text-gray-700">Owner Name</label>
+                        <input type="text" id="owner_name" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-rehoboth-gold-light focus:border-rehoboth-gold-light transition duration-150">
+                    </div>
+
+                    <div>
+                        <label for="phone" class="block text-sm font-medium text-gray-700">Contact Number</label>
+                        <input type="tel" id="phone" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-rehoboth-gold-light focus:border-rehoboth-gold-light transition duration-150" placeholder="+233 24 000 0000">
+                    </div>
+
+                    <div>
+                        <label for="location" class="block text-sm font-medium text-gray-700">Detailed Location / Landmark</label>
+                        <textarea id="location" rows="3" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-rehoboth-gold-light focus:border-rehoboth-gold-light transition duration-150" placeholder="e.g., Blue gate next to the main market, opposite the water tank"></textarea>
+                    </div>
+
+                    <!-- Geolocation Section -->
+                    <div class="p-4 bg-blue-50 rounded-lg border border-rehoboth-darkblue">
+                        <p class="text-sm font-medium text-rehoboth-darkblue mb-2">Optional: Use GPS Location</p>
+                        <button type="button" id="getGeoLocation" class="w-full sm:w-auto inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-medium rounded-lg shadow-sm text-rehoboth-darkblue bg-rehoboth-gold hover:bg-rehoboth-gold-darker focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-rehoboth-gold transition duration-150">
+                            <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.828 0l-4.243-4.243a8 8 0 1111.314 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                            Capture My Current Location
+                        </button>
+                        <p id="geoStatus" class="mt-2 text-xs text-gray-600">Location not captured yet.</p>
+                        <input type="hidden" id="latitude">
+                        <input type="hidden" id="longitude">
+                    </div>
+
+                    <!-- Submit Button (Primary) uses GOLD -->
+                    <button type="submit" id="submitBtn" class="w-full flex justify-center items-center py-3 border border-transparent rounded-lg shadow-lg text-lg font-bold text-rehoboth-darkblue bg-rehoboth-gold hover:bg-rehoboth-gold-darker focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-rehoboth-gold transition duration-150 disabled:bg-gray-400">
+                        Register Shop
+                    </button>
+                </form>
+            </div>
+
+            <!-- REGISTERED SHOPS LIST -->
+            <div id="list-card" class="container-card p-6 md:p-8">
+                <h2 class="text-2xl font-bold text-rehoboth-darkblue mb-4">Registered Shops (My Submissions)</h2>
+                <div id="shopList" class="space-y-4">
+                    <p class="text-gray-500" id="listStatus">Loading shops...</p>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script type="module">
+        // --- Supabase Configuration (CRITICAL: REPLACE PLACEHOLDERS) ---
+        // NOTE: You must replace these with your actual Supabase URL and Anon Key.
+        const SUPABASE_URL = 'https://vxlzoevqljnnxcisbkgo.supabase.co';
+        const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ4bHpvZXZxbGpubnhjaXNia2dvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjExMzc2MTYsImV4cCI6MjA3NjcxMzYxNn0.qRhXM3Jb9mzIqpjmugKEWD67aeS7C-bmKHP7w0LEugM';
+
+        // Initialize Supabase Client
+        const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        // --- UI Elements ---
+        const signInCard = document.getElementById('sign-in-card');
+        const signUpCard = document.getElementById('sign-up-card');
+        const mainContentCard = document.getElementById('main-content-card');
+        const headerMessage = document.getElementById('headerMessage');
+
+        // Sign In Elements
+        const signInForm = document.getElementById('signInForm');
+        const signInEmailInput = document.getElementById('signInEmail');
+        const signInPasswordInput = document.getElementById('signInPassword');
+        const signInBtn = document.getElementById('signInBtn');
+
+        // Sign Up Elements
+        const signUpForm = document.getElementById('signUpForm');
+        const signUpEmailInput = document.getElementById('signUpEmail');
+        const signUpPasswordInput = document.getElementById('signUpPassword');
+        const confirmPasswordInput = document.getElementById('confirmPassword');
+        const signUpBtn = document.getElementById('signUpBtn');
+
+        // Main App Elements
+        const signOutBtn = document.getElementById('signOutBtn');
+        const shopForm = document.getElementById('shopForm');
+        const submitBtn = document.getElementById('submitBtn');
+        const getGeoLocationBtn = document.getElementById('getGeoLocation');
+        const geoStatus = document.getElementById('geoStatus');
+        const latitudeInput = document.getElementById('latitude');
+        const longitudeInput = document.getElementById('longitude');
+        const statusMessage = document.getElementById('statusMessage');
+        const shopListDiv = document.getElementById('shopList');
+        const listStatus = document.getElementById('listStatus');
+
+        let currentUserId = null;
+        let subscription = null; 
+
+        
+        /**
+         * Manages the visibility of the three main application views.
+         * This function is attached to window so it can be called from inline onclick handlers.
+         * @param {string} view - 'signIn', 'signUp', or 'main'.
+         */
+        window.setView = function(view) {
+            // Hide all views first
+            signInCard.classList.add('hidden');
+            signUpCard.classList.add('hidden');
+            mainContentCard.classList.add('hidden');
+
+            if (view === 'signIn') {
+                signInCard.classList.remove('hidden');
+                headerMessage.textContent = 'Sign in to access the customer registration form.';
+            } else if (view === 'signUp') {
+                signUpCard.classList.remove('hidden');
+                headerMessage.textContent = 'Register a new account to use the service.';
+            } else if (view === 'main') {
+                mainContentCard.classList.remove('hidden');
+                headerMessage.textContent = 'Welcome back! Register or view your shop details below.';
+                fetchInitialShops(); // Refresh data on entering main view
+                setupRealtimeListener();
+            }
+        }
+        
+        // Set initial view *after* window.setView is defined
+        window.setView('signIn');
+
+
+        /** Displays a temporary status message */
+        function showStatus(message, isSuccess = true) {
+            statusMessage.textContent = message;
+            statusMessage.classList.remove('hidden', 'bg-red-100', 'text-red-700', 'bg-green-100', 'text-green-700', 'border-red-200', 'border-green-200', 'border');
+            if (isSuccess) {
+                statusMessage.classList.add('bg-green-100', 'text-green-700', 'border-green-200', 'border');
+            } else {
+                statusMessage.classList.add('bg-red-100', 'text-red-700', 'border-red-200', 'border');
+            }
+            setTimeout(() => {
+                statusMessage.classList.add('hidden');
+            }, 5000);
+        }
+
+        /** Toggles the loading state for auth buttons */
+        function setAuthLoading(isLoading, buttonId) {
+            const btn = document.getElementById(buttonId);
+            btn.disabled = isLoading;
+            const text = isLoading 
+                ? '<span class="loading-spinner mr-2"></span> Processing...' 
+                : (buttonId === 'signInBtn' ? 'Sign In' : 'Sign Up');
+            btn.innerHTML = text;
+        }
+
+        // --- Authentication Handlers ---
+
+        signUpForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            setAuthLoading(true, 'signUpBtn');
+            const email = signUpEmailInput.value;
+            const password = signUpPasswordInput.value;
+            const confirmPassword = confirmPasswordInput.value;
+
+            if (password !== confirmPassword) {
+                showStatus('Sign Up Failed: Passwords do not match.', false);
+                setAuthLoading(false, 'signUpBtn');
+                return;
+            }
+
+            try {
+                const { data, error } = await supabaseClient.auth.signUp({ email, password });
+
+                if (error) throw error;
+
+                if (data.user) {
+                    showStatus('Registration successful! Please check your email to confirm your address.', true);
+                    signUpForm.reset();
+                    // Switch back to sign in view
+                    window.setView('signIn');
+                }
+            } catch (error) {
+                console.error("Sign Up Error:", error.message);
+                showStatus('Sign Up Failed: ' + error.message, false);
+            } finally {
+                setAuthLoading(false, 'signUpBtn');
+            }
+        });
+
+        signInForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            setAuthLoading(true, 'signInBtn');
+            const email = signInEmailInput.value;
+            const password = signInPasswordInput.value;
+
+            try {
+                const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+
+                if (error) throw error;
+
+                // Auth listener handles view change on successful sign-in
+                showStatus('Signed in successfully!', true);
+            } catch (error) {
+                console.error("Sign In Error:", error.message);
+                showStatus('Sign In Failed: ' + error.message, false);
+            } finally {
+                setAuthLoading(false, 'signInBtn');
+            }
+        });
+
+        signOutBtn.addEventListener('click', async () => {
+            const { error } = await supabaseClient.auth.signOut();
+            if (error) {
+                console.error("Sign Out Error:", error.message);
+                showStatus('Sign Out Failed: ' + error.message, false);
+            } else {
+                showStatus('Signed out successfully.', true);
+                // Auth listener handles view change on successful sign-out
+            }
+        });
+
+        // --- Geolocation Function ---
+
+        /** Gets the user's current geographic location */
+        function getGeoLocation() {
+            if (window.isSecureContext === false) {
+                 geoStatus.textContent = 'LOCATION BLOCKED: Geolocation requires HTTPS.';
+                 geoStatus.classList.remove('text-green-600', 'font-semibold');
+                 geoStatus.classList.add('text-red-600', 'font-semibold');
+                 getGeoLocationBtn.disabled = false;
+                 return;
+            }
+
+            geoStatus.textContent = 'Attempting to find location...';
+            getGeoLocationBtn.disabled = true;
+
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    (position) => {
+                        const lat = position.coords.latitude;
+                        const lon = position.coords.longitude;
+                        latitudeInput.value = lat;
+                        longitudeInput.value = lon;
+                        geoStatus.textContent = `Location Captured: Lat ${lat.toFixed(4)}, Lon ${lon.toFixed(4)}`;
+                        geoStatus.classList.remove('text-red-600');
+                        geoStatus.classList.add('text-green-600', 'font-semibold');
+                        getGeoLocationBtn.disabled = false;
+                    },
+                    (error) => {
+                        console.error("Geolocation Error:", error.message);
+                        let message = (error && error.message) || "Unknown error.";
+                        if (error && error.code === error.PERMISSION_DENIED) {
+                            message = "Permission Denied. Please enable location access.";
+                        }
+                        geoStatus.textContent = 'Could not capture location. Error: ' + message;
+                        geoStatus.classList.remove('text-green-600', 'font-semibold');
+                        geoStatus.classList.add('text-red-600', 'font-semibold');
+                        getGeoLocationBtn.disabled = false;
+                    }
+                );
+            } else {
+                geoStatus.textContent = 'Geolocation is not supported by this browser.';
+                geoStatus.classList.add('text-red-600', 'font-semibold');
+                getGeoLocationBtn.disabled = false;
+            }
+        }
+
+        // --- Data Submission ---
+
+        shopForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            if (!currentUserId) {
+                showStatus('You must be signed in to register a shop.', false);
+                return;
+            }
+
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<span class="loading-spinner mr-2"></span> Saving...';
+
+            const shop_name = document.getElementById('shop_name').value.trim();
+            const owner_name = document.getElementById('owner_name').value.trim();
+            const phone = document.getElementById('phone').value.trim();
+            const location = document.getElementById('location').value.trim();
+            const latitude = latitudeInput.value;
+            const longitude = longitudeInput.value;
+
+            if (!shop_name || !owner_name || !phone || !location) {
+                showStatus('Please fill in all required fields.', false);
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = 'Register Shop';
+                return;
+            }
+
+            const shopData = {
+                shop_name: shop_name,
+                owner_name: owner_name,
+                phone: phone,
+                location: location,
+                latitude: latitude ? parseFloat(latitude) : null,
+                longitude: longitude ? parseFloat(longitude) : null,
+                user_id: currentUserId, 
+            };
+
+            try {
+                const { error } = await supabaseClient
+                    .from('shops') 
+                    .insert([shopData]);
+
+                if (error) throw error;
+
+                showStatus('Shop details saved successfully!', true);
+                shopForm.reset();
+                // Reset Geolocation fields
+                latitudeInput.value = '';
+                longitudeInput.value = '';
+                geoStatus.textContent = 'Location not captured yet.';
+                geoStatus.classList.remove('text-green-600', 'font-semibold', 'text-red-600');
+            } catch (error) {
+                console.error("Error inserting data: ", error);
+                showStatus('Error saving details: ' + error.message, false);
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = 'Register Shop';
+            }
+        });
+
+        // --- Real-time Data Listener ---
+
+        async function fetchInitialShops() {
+            listStatus.textContent = 'Loading your registered shops...';
+            try {
+                const { data, error } = await supabaseClient
+                    .from('shops')
+                    .select('*')
+                    .eq('user_id', currentUserId) 
+                    .order('created_at', { ascending: false });
+
+                if (error) throw error;
+
+                renderShopList(data);
+            } catch (error) {
+                console.error("Error fetching shops:", error.message);
+                listStatus.textContent = 'Error loading shops. Check console for details.';
+            }
+        }
+
+        function setupRealtimeListener() {
+            if (subscription) {
+                supabaseClient.removeChannel(subscription); 
+            }
+
+            // Listen for changes ONLY for the current user's submissions
+            subscription = supabaseClient
+                .channel('shops_changes')
+                .on(
+                    'postgres_changes',
+                    { event: '*', schema: 'public', table: 'shops', filter: `user_id=eq.${currentUserId}` },
+                    (payload) => {
+                        // Re-fetch data to update the list
+                        fetchInitialShops();
+                    }
+                )
+                .subscribe();
+        }
+
+
+        /** Renders the list of shops */
+        function renderShopList(shops) {
+            shopListDiv.innerHTML = ''; // Clear previous list
+
+            if (shops.length === 0) {
+                shopListDiv.innerHTML = '<p class="text-gray-500">You have no registered shops yet. Submit the form above!</p>';
+                return;
+            }
+
+            shops.forEach(shop => {
+                const date = new Date(shop.created_at).toLocaleString();
+                const latLon = (shop.latitude && shop.longitude)
+                    ? `<span class="text-sm font-semibold text-rehoboth-darkblue">GPS:</span> ${shop.latitude.toFixed(4)}, ${shop.longitude.toFixed(4)}`
+                    : '<span class="text-sm font-medium text-red-500">No GPS Location Captured</span>';
+
+                const shopCard = document.createElement('div');
+                shopCard.className = 'data-card p-4 transition hover:shadow-lg hover:shadow-blue-100';
+                shopCard.innerHTML = `
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-1">
+                        <p class="text-lg font-bold text-rehoboth-darkblue">${shop.shop_name}</p>
+                        <p class="text-xs text-gray-500 mt-1 sm:mt-0">Registered: ${date}</p>
+                    </div>
+                    <p class="text-gray-700 mb-1"><strong>Owner:</strong> ${shop.owner_name}</p>
+                    <p class="text-gray-700 mb-1"><strong>Contact:</strong> ${shop.phone}</p>
+                    <p class="text-gray-700 mb-2"><strong>Location:</strong> ${shop.location}</p>
+                    <p class="text-sm text-gray-600">${latLon}</p>
+                `;
+                shopListDiv.appendChild(shopCard);
+            });
+        }
+
+        // --- Auth State Change Listener (Main App Logic) ---
+        supabaseClient.auth.onAuthStateChange((event, session) => {
+            if (session) {
+                currentUserId = session.user.id;
+                // Switch to the main authenticated view
+                window.setView('main');
+
+            } else {
+                currentUserId = null;
+                // Switch back to the sign in view
+                window.setView('signIn');
+                // Clear the list when signed out
+                shopListDiv.innerHTML = '<p class="text-gray-500">Please sign in to view your registered shops.</p>';
+            }
+        });
+
+        // --- Event Listener Setup ---
+        getGeoLocationBtn.addEventListener('click', getGeoLocation);
+
+        // Pre-fill the email fields for faster testing
+        signInEmailInput.value = 'test@example.com';
+        signUpEmailInput.value = 'newuser@example.com';
+
+    </script>
+</body>
+</html>
